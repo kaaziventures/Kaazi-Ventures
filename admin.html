@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin | Kaazi Ventures</title>
+<style>
+:root{--ink:#154182;--paper:#F1F7F6;--line:#D3E4E1;--mute:#4B6070;--calm:#1F7A6F;--err:#B3261E;--white:#fff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5;padding:24px 5vw}
+h1{font-size:26px;margin-bottom:4px}h2{font-size:20px;margin-bottom:14px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.card{background:var(--white);border:1px solid var(--line);padding:24px;margin-bottom:24px}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
+input,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink)}
+textarea{min-height:90px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+button{padding:11px 20px;border:0;border-radius:4px;background:var(--calm);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:hover{background:var(--ink)}
+button.alt{background:var(--white);color:var(--ink);border:2px solid var(--ink)}
+button.alt:hover{background:var(--ink);color:#fff}
+button.del{background:var(--err)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.item small{color:var(--mute)}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.thumb{position:relative;width:150px;height:106px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--paper)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:4px;right:4px;padding:2px 8px;background:var(--err)}
+.msg{margin-top:12px;font-weight:700}
+.hint{color:var(--mute);font-size:13px;margin-top:6px}
+#login{max-width:420px;margin:12vh auto}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="login" class="card">
+  <h1>Kaazi Admin</h1>
+  <p class="hint">Enter your admin password.</p>
+  <label for="pw">Password</label>
+  <input id="pw" type="password" autocomplete="current-password">
+  <div class="row"><button id="loginBtn" type="button">Log in</button></div>
+  <p class="msg" id="loginMsg"></p>
+</div>
+
+<div id="app" hidden>
+  <div class="top">
+    <div><h1>Kaazi Admin</h1><p class="hint">Add businesses and their hover images.</p></div>
+    <button class="alt" id="logout" type="button">Log out</button>
+  </div>
+
+  <div class="card">
+    <h2>Your businesses</h2>
+    <div id="list"></div>
+    <div class="row"><button class="alt" id="starter" type="button">Add Attendance.work (starter)</button></div>
+  </div>
+
+  <div class="card">
+    <h2 id="formTitle">New business</h2>
+    <div class="grid">
+      <div><label for="name">Business name</label><input id="name"></div>
+      <div><label for="tag">Label (optional, e.g. Opening soon)</label><input id="tag"></div>
+    </div>
+    <label for="desc">Short description</label>
+    <textarea id="desc"></textarea>
+    <div class="grid">
+      <div><label for="linkText">Link text (e.g. Open Attendance.work)</label><input id="linkText"></div>
+      <div><label for="linkUrl">Link address (https://... or #join)</label><input id="linkUrl"></div>
+    </div>
+    <label for="features">Features (one per line)</label>
+    <textarea id="features"></textarea>
+    <div class="grid">
+      <div><label for="order">Order (1 shows first)</label><input id="order" type="number" value="1"></div>
+      <div><label for="active">Show on website</label><select id="active" style="width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:4px;font:inherit"><option value="yes">Yes</option><option value="no">No (hidden)</option></select></div>
+    </div>
+
+    <label>Hover images (up to 5)</label>
+    <input id="files" type="file" accept="image/*" multiple>
+    <p class="hint">These float above the card when someone hovers over it. Best size: 760 x 536 px (landscape). Images are resized automatically.</p>
+    <div class="thumbs" id="thumbs"></div>
+
+    <div class="row">
+      <button id="save" type="button">Save business</button>
+      <button class="alt" id="clear" type="button">Clear form</button>
+    </div>
+    <p class="msg" id="msg"></p>
+  </div>
+</div>
+
+<script>
+const SCRIPT_URL='PASTE_YOUR_APPS_SCRIPT_URL_HERE';
+let PW=sessionStorage.getItem('kpw')||'';
+let editId='', images=[];
+const $=id=>document.getElementById(id);
+
+async function api(action,extra){
+  const r=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify(Object.assign({action,password:PW},extra||{}))});
+  return r.json();
+}
+function say(el,t,bad){el.style.color=bad?'var(--err)':'var(--calm)';el.textContent=t;}
+
+async function login(){
+  if(SCRIPT_URL.includes('PASTE')){say($('loginMsg'),'Paste your Apps Script URL in admin.html first.',true);return;}
+  PW=$('pw').value;
+  say($('loginMsg'),'Checking...');
+  try{
+    const d=await api('list_all');
+    if(!d.ok){say($('loginMsg'),d.error||'Could not log in.',true);return;}
+    sessionStorage.setItem('kpw',PW);
+    $('login').hidden=true;$('app').hidden=false;renderList(d.businesses);
+  }catch(e){say($('loginMsg'),'Could not connect. Check the script URL and deployment.',true);}
+}
+
+async function refresh(){
+  const d=await api('list_all');
+  if(d.ok)renderList(d.businesses);
+}
+
+function renderList(list){
+  const box=$('list');box.innerHTML='';
+  if(!list.length){box.innerHTML='<p class="hint">No businesses yet. Your website shows its built-in Attendance.work card until you save one here.</p>';return;}
+  list.forEach(b=>{
+    const row=document.createElement('div');row.className='item';
+    const info=document.createElement('div');
+    const n=document.createElement('b');n.textContent=b.name;
+    const s=document.createElement('small');s.textContent=' Order '+b.order+(b.active?'':' | hidden')+' | '+b.images.length+' images';
+    info.append(n,s);
+    const act=document.createElement('div');act.className='row';act.style.marginTop='0';
+    const e=document.createElement('button');e.className='alt';e.textContent='Edit';e.onclick=()=>fill(b);
+    const x=document.createElement('button');x.className='del';x.textContent='Delete';
+    x.onclick=async()=>{if(!confirm('Delete '+b.name+'?'))return;await api('delete',{id:b.id});refresh();};
+    act.append(e,x);row.append(info,act);box.append(row);
+  });
+}
+
+function fill(b){
+  editId=b.id||'';images=(b.images||[]).slice(0,5);
+  $('formTitle').textContent=editId?'Edit business':'New business';
+  $('name').value=b.name||'';$('tag').value=b.tag||'';$('desc').value=b.description||'';
+  $('linkText').value=b.linkText||'';$('linkUrl').value=b.linkUrl||'';
+  $('features').value=(b.features||[]).join('\n');
+  $('order').value=b.order||1;$('active').value=b.active===false?'no':'yes';
+  renderThumbs();window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+}
+function clearForm(){fill({});$('formTitle').textContent='New business';say($('msg'),'');}
+
+function renderThumbs(){
+  const t=$('thumbs');t.innerHTML='';
+  images.forEach((u,i)=>{
+    const d=document.createElement('div');d.className='thumb';
+    const im=document.createElement('img');im.src=u;im.alt='';
+    const x=document.createElement('button');x.textContent='x';x.type='button';
+    x.onclick=()=>{images.splice(i,1);renderThumbs();};
+    d.append(im,x);t.append(d);
+  });
+}
+
+function toJpeg(file){
+  return new Promise((res,rej)=>{
+    const fr=new FileReader();
+    fr.onload=()=>{const img=new Image();
+      img.onload=()=>{const sc=Math.min(1,760/img.width),c=document.createElement('canvas');
+        c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.85).split(',')[1]);};
+      img.onerror=rej;img.src=fr.result;};
+    fr.onerror=rej;fr.readAsDataURL(file);
+  });
+}
+
+$('files').addEventListener('change',async e=>{
+  const files=[...e.target.files];
+  for(const f of files){
+    if(images.length>=5){say($('msg'),'Maximum 5 images.',true);break;}
+    say($('msg'),'Uploading '+f.name+'...');
+    try{
+      const data=await toJpeg(f);
+      const d=await api('upload',{name:f.name.replace(/\.[^.]+$/,'')+'.jpg',mime:'image/jpeg',data});
+      if(d.ok){images.push(d.url);renderThumbs();say($('msg'),'Uploaded.');}else say($('msg'),d.error||'Upload failed.',true);
+    }catch(err){say($('msg'),'Upload failed.',true);}
+  }
+  e.target.value='';
+});
+
+$('save').onclick=async()=>{
+  const name=$('name').value.trim();
+  if(!name){say($('msg'),'Enter the business name.',true);return;}
+  const business={id:editId,name,tag:$('tag').value.trim(),description:$('desc').value.trim(),
+    linkText:$('linkText').value.trim(),linkUrl:$('linkUrl').value.trim(),
+    features:$('features').value.split('\n').map(s=>s.trim()).filter(Boolean),
+    images,order:Number($('order').value)||1,active:$('active').value==='yes'};
+  say($('msg'),'Saving...');
+  try{
+    const d=await api('save',{business});
+    if(d.ok){clearForm();say($('msg'),'Saved. Your website updates within a minute.');refresh();}
+    else say($('msg'),d.error||'Could not save.',true);
+  }catch(e){say($('msg'),'Could not save.',true);}
+};
+
+$('clear').onclick=clearForm;
+$('starter').onclick=()=>fill({name:'Attendance.work',description:'Attendance for teams of any size. Employees mark attendance, managers see who is in, and records stay in one place.',linkText:'Open Attendance.work',linkUrl:'https://attendance.work',features:['Company registration and employee sign-in','Daily attendance marking','Clear records for managers'],order:1,active:true});
+$('loginBtn').onclick=login;
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+$('logout').onclick=()=>{sessionStorage.removeItem('kpw');location.reload();};
+if(PW&&!SCRIPT_URL.includes('PASTE')){$('pw').value=PW;login();}
+</script>
+</body>
+</html>
